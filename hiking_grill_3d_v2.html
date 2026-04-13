@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Trail Forge 3D — Rev 3.0</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#0f0e0d; font-family:'Courier New',monospace; overflow:hidden; height:100vh; width:100vw; }
+#canvas { display:block; width:100%; height:100%; }
+
+#ember-glow {
+  position:fixed; inset:0;
+  background:radial-gradient(ellipse at 50% 60%, rgba(224,90,43,0.10) 0%, transparent 65%);
+  pointer-events:none; opacity:0; transition:opacity 1.2s;
+}
+#ember-glow.on { opacity:1; }
+
+/* HUD */
+#hud { position:fixed; inset:0; pointer-events:none; }
+
+#brand {
+  position:absolute; top:28px; left:36px;
+}
+#brand h1 { font-size:12px; letter-spacing:0.28em; color:#e05a2b; text-transform:uppercase; font-weight:normal; }
+#brand p  { font-size:9px;  letter-spacing:0.18em; color:#383530; margin-top:3px; }
+
+/* Right panel */
+#right-panel {
+  position:absolute; top:28px; right:36px; width:230px;
+}
+.rp-title { font-size:8px; letter-spacing:0.22em; color:#e05a2b; text-transform:uppercase; margin-bottom:10px; border-bottom:1px solid rgba(224,90,43,0.2); padding-bottom:6px; }
+.rp-row { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.04); }
+.rp-key { font-size:9px; letter-spacing:0.12em; color:#3d3a36; text-transform:uppercase; }
+.rp-val { font-size:9px; letter-spacing:0.08em; color:#6b6560; }
+.rp-val.hot { color:#e05a2b; }
+.rp-val.good { color:#5a9a5a; }
+
+.price-block {
+  margin-top:14px;
+  border:1px solid rgba(224,90,43,0.25);
+  padding:12px 14px;
+}
+.pb-title { font-size:8px; letter-spacing:0.2em; color:#e05a2b; text-transform:uppercase; margin-bottom:8px; }
+.pb-row { display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid rgba(255,255,255,0.04); }
+.pb-key { font-size:9px; color:#3d3a36; letter-spacing:0.08em; }
+.pb-val { font-size:9px; color:#6b6560; }
+.pb-row.total .pb-key { color:#aaa; }
+.pb-row.total .pb-val { color:#e05a2b; font-size:11px; }
+.pb-row.retail .pb-key { color:#888; }
+.pb-row.retail .pb-val { color:#fff; font-size:12px; letter-spacing:0.05em; }
+
+/* Bottom controls */
+#controls {
+  position:absolute; bottom:28px; left:36px;
+  pointer-events:all;
+}
+.ctrl-group { margin-bottom:8px; }
+.ctrl-label { font-size:8px; letter-spacing:0.2em; color:#333; text-transform:uppercase; margin-bottom:5px; }
+.btn-row { display:flex; gap:6px; flex-wrap:wrap; }
+.btn {
+  background:rgba(255,255,255,0.03);
+  border:1px solid rgba(255,255,255,0.08);
+  color:#555; font-family:'Courier New',monospace;
+  font-size:9px; letter-spacing:0.12em;
+  padding:7px 13px; cursor:pointer; text-transform:uppercase;
+  transition:all 0.18s;
+}
+.btn:hover { border-color:#e05a2b; color:#e05a2b; background:rgba(224,90,43,0.08); }
+.btn.on { border-color:#e05a2b; color:#e05a2b; background:rgba(224,90,43,0.12); }
+
+/* Hint */
+#hint {
+  position:absolute; bottom:28px; right:36px;
+  font-size:8px; letter-spacing:0.15em; color:#282420;
+  text-align:right; line-height:2; pointer-events:none;
+}
+
+/* Part tooltip */
+#tooltip {
+  position:absolute; background:rgba(12,11,10,0.95);
+  border:1px solid #e05a2b; padding:10px 14px;
+  pointer-events:none; opacity:0; transition:opacity 0.15s;
+  max-width:200px; min-width:150px;
+}
+#tooltip.show { opacity:1; }
+#tooltip h3 { font-size:10px; letter-spacing:0.15em; color:#e05a2b; text-transform:uppercase; margin-bottom:3px; }
+#tooltip p  { font-size:9px; color:#555; line-height:1.55; letter-spacing:0.04em; }
+#tooltip .price { font-size:10px; color:#888; margin-top:6px; letter-spacing:0.06em; }
+
+/* Part cost badge */
+.cost { color:#e05a2b; }
+</style>
+</head>
+<body>
+
+<div id="ember-glow"></div>
+<canvas id="canvas"></canvas>
+
+<div id="hud">
+  <div id="brand">
+    <h1>Trail Forge — Hiking Grill</h1>
+    <p>Interactive 3D · Rev 3.0 · Mid-range · Turkey MFG</p>
+  </div>
+
+  <div id="right-panel">
+    <div class="rp-title">Specifications</div>
+    <div class="rp-row"><span class="rp-key">Weight</span><span class="rp-val hot">2.4 kg</span></div>
+    <div class="rp-row"><span class="rp-key">Packed</span><span class="rp-val">60 mm thick</span></div>
+    <div class="rp-row"><span class="rp-key">Assembly</span><span class="rp-val good">~45 sec</span></div>
+    <div class="rp-row"><span class="rp-key">Body</span><span class="rp-val">1mm sheet steel</span></div>
+    <div class="rp-row"><span class="rp-key">Grill</span><span class="rp-val">SS304 wire</span></div>
+    <div class="rp-row"><span class="rp-key">Thermometer</span><span class="rp-val hot">✓ Standard</span></div>
+    <div class="rp-row"><span class="rp-key">Ash tray</span><span class="rp-val hot">✓ Slide-out</span></div>
+    <div class="rp-row"><span class="rp-key">Windshield</span><span class="rp-val good">✓ Fold-up</span></div>
+    <div class="rp-row"><span class="rp-key">Carry bag</span><span class="rp-val good">✓ Included</span></div>
+    <div class="rp-row"><span class="rp-key">Latch system</span><span class="rp-val good">✓ One-press</span></div>
+
+    <div class="price-block">
+      <div class="pb-title">Estimated Pricing</div>
+      <div class="pb-row"><span class="pb-key">Materials</span><span class="pb-val">€28–36</span></div>
+      <div class="pb-row"><span class="pb-key">Labour + overhead</span><span class="pb-val">€12–16</span></div>
+      <div class="pb-row"><span class="pb-key">Carry bag</span><span class="pb-val">€4–6</span></div>
+      <div class="pb-row total"><span class="pb-key">Production cost</span><span class="pb-val">€44–58</span></div>
+      <div class="pb-row"><span class="pb-key">Wholesale (×2.2)</span><span class="pb-val">€97–128</span></div>
+      <div class="pb-row retail"><span class="pb-key">Retail price</span><span class="pb-val">€165–210</span></div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div class="ctrl-group">
+      <div class="ctrl-label">View mode</div>
+      <div class="btn-row">
+        <button class="btn on" id="btn-assembled" onclick="setMode('assembled')">Assembled</button>
+        <button class="btn" id="btn-exploded"  onclick="setMode('exploded')">Exploded</button>
+        <button class="btn" id="btn-packed"    onclick="setMode('packed')">Packed</button>
+        <button class="btn" id="btn-bag"       onclick="setMode('bag')">In Bag</button>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">Interact</div>
+      <div class="btn-row">
+        <button class="btn" id="btn-ash"       onclick="toggleAsh()">Ash Tray</button>
+        <button class="btn" id="btn-shield"    onclick="toggleShield()">Windshield</button>
+        <button class="btn" id="btn-embers"    onclick="toggleEmbers()">Embers</button>
+        <button class="btn" id="btn-latch"     onclick="triggerLatch()">Latch Demo</button>
+        <button class="btn" id="btn-rotate"    onclick="toggleRotate()">Auto Rotate</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hint">
+    DRAG TO ROTATE · SCROLL TO ZOOM<br/>
+    HOVER PARTS FOR DETAILS &amp; COST
+  </div>
+
+  <div id="tooltip">
+    <h3 id="tt-name"></h3>
+    <p  id="tt-desc"></p>
+    <div class="price" id="tt-price"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ---- RENDERER ----
+const canvas = document.getElementById('canvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f0e0d);
+scene.fog = new THREE.Fog(0x0f0e0d, 20, 38);
+
+const camera = new THREE.PerspectiveCamera(36, innerWidth/innerHeight, 0.1, 100);
+camera.position.set(5.5, 3.8, 7.5);
+camera.lookAt(0, 0.3, 0);
+
+// ---- PART INFO (name, desc, part cost) ----
+const PARTS = {
+  body:      { name:'Body Shell',        desc:'1mm cold-rolled sheet steel, laser cut + bent. Piano hinges, spring latch.',   price:'Material: €8–10 · Labour: €5–6' },
+  grill:     { name:'Wire Grill',        desc:'SS304 stainless wire, drop-in. Saves 1.2 kg vs cast iron. Dishwasher safe.', price:'Material: €4–5 · Labour: €2' },
+  ashtray:   { name:'Slide-Out Ash Tray',desc:'Steel drawer on two rail runners. Pull → tip → slide back. Nests inside body.',price:'Material: €3–4 · Labour: €2' },
+  thermo:    { name:'Dial Thermometer',  desc:'50mm dial, 0–400°C. Recessed flush, protected when packed.',                  price:'Component: €3–5 · Fit: €1' },
+  handle:    { name:'Folding Handle',    desc:'Steel tube + oak grip. Pivot bolt, locks open and flush when packed.',        price:'Material: €4–5 · Labour: €2' },
+  leg:       { name:'Fold-Flat Leg',     desc:'Pivot wing-nut, released by one-press latch bar. Wide foot for rough terrain.',price:'Material: €5–6 · Labour: €3' },
+  latch:     { name:'One-Press Latch',   desc:'Single bar releases all 4 legs simultaneously. Spring-loaded, stamped steel.',price:'Material: €1–2 · Labour: €1' },
+  windshield:{ name:'Windshield Panel',  desc:'Perforated steel flap, hinged on long sides. Blocks wind, reflects heat.',   price:'Material: €3–4 · Labour: €2' },
+  embers:    { name:'Charcoal Load',     desc:'Standard charcoal sits on wire grill above slide-out ash tray.',             price:'—' },
+  bag:       { name:'Carry Bag',         desc:'600D polyester, padded shoulder strap, buckle closure. Fits all parts.',     price:'Material: €4–6 · Labour: €1' },
+};
+
+// ---- MATERIALS ----
+const M = {
+  steel:   new THREE.MeshStandardMaterial({ color:0x3a3a3a, metalness:0.88, roughness:0.32 }),
+  steelDk: new THREE.MeshStandardMaterial({ color:0x242424, metalness:0.92, roughness:0.28 }),
+  steelBr: new THREE.MeshStandardMaterial({ color:0x585858, metalness:0.82, roughness:0.38 }),
+  wire:    new THREE.MeshStandardMaterial({ color:0x4a4a4a, metalness:0.9,  roughness:0.2  }),
+  wood:    new THREE.MeshStandardMaterial({ color:0x8b5c30, metalness:0,    roughness:0.92 }),
+  ember:   new THREE.MeshStandardMaterial({ color:0xff4400, metalness:0,    roughness:1, emissive:0xff3300, emissiveIntensity:2.5 }),
+  glass:   new THREE.MeshStandardMaterial({ color:0xaaddff, metalness:0.1,  roughness:0.05, transparent:true, opacity:0.35 }),
+  dial:    new THREE.MeshStandardMaterial({ color:0xeeeeee, metalness:0.1,  roughness:0.7  }),
+  needle:  new THREE.MeshStandardMaterial({ color:0xe05a2b, metalness:0.3,  roughness:0.5, emissive:0x991a00, emissiveIntensity:0.3 }),
+  ash:     new THREE.MeshStandardMaterial({ color:0x1e1e1e, metalness:0.5,  roughness:0.85 }),
+  latch:   new THREE.MeshStandardMaterial({ color:0xe05a2b, metalness:0.7,  roughness:0.4, emissive:0x441500, emissiveIntensity:0.2 }),
+  bag:     new THREE.MeshStandardMaterial({ color:0x2a3a2a, metalness:0,    roughness:0.95 }),
+  bagAccent:new THREE.MeshStandardMaterial({ color:0xe05a2b, metalness:0,   roughness:0.8  }),
+  shield:  new THREE.MeshStandardMaterial({ color:0x444444, metalness:0.75, roughness:0.5, transparent:true, opacity:0.9, side:THREE.DoubleSide }),
+};
+
+function bx(w,h,d,mat,part) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.castShadow = m.receiveShadow = true;
+  if(part) m.userData.part = part;
+  return m;
+}
+function cyl(rt,rb,h,seg,mat,part) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), mat);
+  m.castShadow = true;
+  if(part) m.userData.part = part;
+  return m;
+}
+
+// ---- DIMENSIONS ----
+const W=2.8, H=1.1, D=1.9, T=0.04;
+
+// ---- MAIN GROUP ----
+const G = new THREE.Group();
+scene.add(G);
+
+// ========= BODY =========
+const bodyG = new THREE.Group(); bodyG.userData.part='body';
+const panels = [
+  { pos:[0,0,0],         geo:[W,T,D] },       // bottom
+  { pos:[0,H/2,D/2],     geo:[W,H,T] },       // front
+  { pos:[0,H/2,-D/2],    geo:[W,H,T] },       // back
+  { pos:[-W/2,H/2,0],    geo:[T,H,D] },       // left
+  { pos:[W/2,H/2,0],     geo:[T,H,D] },       // right
+];
+panels.forEach(p => {
+  const m = bx(...p.geo, M.steel,'body');
+  m.position.set(...p.pos);
+  bodyG.add(m);
+});
+// Vent slots (top rim, front)
+for(let i=-5;i<=5;i++){
+  const s=bx(0.045,0.2,0.055,M.steelDk,'body');
+  s.position.set(i*0.25, H-0.2, D/2+0.005);
+  bodyG.add(s);
+}
+// Side vents left
+for(let i=0;i<3;i++){
+  const v=bx(0.055,0.16,T+0.02,M.steelDk,'body');
+  v.position.set(-W/2-0.005, H*0.38+i*0.26, 0.25);
+  bodyG.add(v);
+}
+// Flame cutout (decorative recessed rect)
+const flame=bx(0.36,0.38,0.02,M.steelDk,'body');
+flame.position.set(-0.5,H*0.48,D/2+0.005);
+bodyG.add(flame);
+G.add(bodyG);
+
+// ========= ONE-PRESS LATCH =========
+const latchG = new THREE.Group(); latchG.userData.part='latch';
+const latchBar=bx(0.5,0.06,0.06,M.latch,'latch');
+latchBar.position.set(0,0.04,D/2+0.03);
+latchG.add(latchBar);
+const latchBtn=cyl(0.05,0.05,0.05,12,M.latch,'latch');
+latchBtn.rotation.x=Math.PI/2;
+latchBtn.position.set(0,0.04,D/2+0.07);
+latchG.add(latchBtn);
+G.add(latchG);
+
+// ========= WIRE GRILL =========
+const grillG = new THREE.Group(); grillG.userData.part='grill';
+for(let i=-5;i<=5;i++){
+  const w=bx(W-0.12,0.025,0.025,M.wire,'grill');
+  w.position.set(0,H*0.79,i*0.17);
+  grillG.add(w);
+}
+for(let i=-13;i<=13;i++){
+  const w=bx(0.025,0.025,D-0.12,M.wire,'grill');
+  w.position.set(i*0.1,H*0.79,0);
+  grillG.add(w);
+}
+G.add(grillG);
+
+// ========= ASH TRAY =========
+const ashG = new THREE.Group(); ashG.userData.part='ashtray';
+ashG.add(bx(W-0.14,0.035,D-0.14,M.ash,'ashtray'));
+[[0,(D-0.14)/2],[0,-(D-0.14)/2]].forEach(([x,z])=>{
+  const w=bx(W-0.14,0.1,0.03,M.steelDk,'ashtray');
+  w.position.set(x,0.07,z); ashG.add(w);
+});
+[[(W-0.14)/2,0],[-(W-0.14)/2,0]].forEach(([x,z])=>{
+  const w=bx(0.03,0.1,D-0.14,M.steelDk,'ashtray');
+  w.position.set(x,0.07,z); ashG.add(w);
+});
+const pullH=bx(0.3,0.055,0.07,M.steelBr,'ashtray');
+pullH.position.set(0,0.065,(D-0.14)/2+0.055);
+ashG.add(pullH);
+ashG.position.y=0.02;
+G.add(ashG);
+
+// ========= THERMOMETER =========
+const thermoG = new THREE.Group(); thermoG.userData.part='thermo';
+const outerRing=cyl(0.2,0.2,0.07,32,M.steelBr,'thermo');
+outerRing.rotation.x=Math.PI/2; thermoG.add(outerRing);
+const face=cyl(0.17,0.17,0.02,32,M.glass,'thermo');
+face.rotation.x=Math.PI/2; face.position.z=0.032; thermoG.add(face);
+const dialBg=cyl(0.155,0.155,0.01,32,M.dial,'thermo');
+dialBg.rotation.x=Math.PI/2; dialBg.position.z=0.028; thermoG.add(dialBg);
+const ndl=bx(0.018,0.11,0.01,M.needle,'thermo');
+ndl.position.set(0.04,0.04,0.036); ndl.rotation.z=-0.7; thermoG.add(ndl);
+const ndlPivot=cyl(0.025,0.025,0.015,12,M.steelDk,'thermo');
+ndlPivot.rotation.x=Math.PI/2; ndlPivot.position.z=0.038; thermoG.add(ndlPivot);
+thermoG.position.set(W/2-0.005, H*0.5, 0.28);
+thermoG.rotation.y=Math.PI/2;
+G.add(thermoG);
+
+// ========= HANDLES =========
+function makeHandle(side) {
+  const hg=new THREE.Group(); hg.userData.part='handle';
+  const bar=bx(0.055,0.055,1.05,M.steel,'handle');
+  hg.add(bar);
+  const grip=bx(0.07,0.075,0.52,M.wood,'handle');
+  hg.add(grip);
+  [-0.4,0.4].forEach(z=>{
+    const bolt=cyl(0.035,0.035,0.1,12,M.steelBr,'handle');
+    bolt.rotation.z=Math.PI/2;
+    bolt.position.set(0.06,0,z);
+    hg.add(bolt);
+  });
+  hg.rotation.z = side*Math.PI/2;
+  hg.position.set(side*(W/2+0.09), H*0.55, 0);
+  return hg;
+}
+const handleL=makeHandle(-1);
+const handleR=makeHandle(1);
+G.add(handleL); G.add(handleR);
+
+// ========= LEGS =========
+const legData=[[-W/2+0.14,-D/2+0.13],[W/2-0.14,-D/2+0.13],[-W/2+0.14,D/2-0.13],[W/2-0.14,D/2-0.13]];
+const legs=[];
+legData.forEach(([lx,lz])=>{
+  const lg=new THREE.Group(); lg.userData.part='leg';
+  const bar=bx(0.065,0.88,0.065,M.steel,'leg');
+  bar.position.y=-0.44; lg.add(bar);
+  const foot=bx(0.26,0.035,0.16,M.steelDk,'leg');
+  foot.position.y=-0.9; lg.add(foot);
+  lg.position.set(lx,0,lz);
+  G.add(lg); legs.push(lg);
+});
+
+// ========= WINDSHIELD PANELS =========
+const shieldG = new THREE.Group(); shieldG.userData.part='windshield';
+[-1,1].forEach(side=>{
+  const panel=bx(W-0.1,0.62,T*1.5,M.shield,'windshield');
+  // Perforation hint - darker overlay
+  const perf=bx(W-0.3,0.42,T*2,M.steelDk,'windshield');
+  perf.position.set(0,0,side*0.005);
+  panel.add(perf);
+  panel.position.set(0,H/2+0.31,side*(D/2));
+  shieldG.add(panel);
+});
+shieldG.visible=false;
+G.add(shieldG);
+
+// ========= EMBERS =========
+const embersG=new THREE.Group(); embersG.userData.part='embers';
+for(let i=0;i<22;i++){
+  const ex=(Math.random()-0.5)*(W-0.6);
+  const ez=(Math.random()-0.5)*(D-0.5);
+  const er=0.035+Math.random()*0.08;
+  const em=new THREE.Mesh(new THREE.SphereGeometry(er,6,6),M.ember.clone());
+  em.material.emissiveIntensity=1.2+Math.random()*2;
+  em.position.set(ex,H*0.73,ez);
+  embersG.add(em);
+}
+embersG.visible=false;
+G.add(embersG);
+
+// ========= CARRY BAG =========
+const bagG=new THREE.Group(); bagG.userData.part='bag';
+// Main bag body
+const bagBody=bx(3.2,0.72,2.1,M.bag,'bag');
+bagBody.position.y=0.36;
+bagG.add(bagBody);
+// Zipper line
+const zipper=bx(3.22,0.03,0.03,M.bagAccent,'bag');
+zipper.position.set(0,0.72,2.1/2+0.01);
+bagG.add(zipper);
+// Shoulder strap
+const strap=bx(0.1,0.025,2.2,M.bagAccent,'bag');
+strap.position.set(0,0.75,0);
+bagG.add(strap);
+// Buckle
+const buckle=bx(0.18,0.08,0.08,M.bagAccent,'bag');
+buckle.position.set(0,0.82,0.5);
+bagG.add(buckle);
+// Logo patch
+const patch=bx(0.55,0.28,0.025,M.bagAccent,'bag');
+patch.position.set(0.8,0.36,2.1/2+0.015);
+bagG.add(patch);
+bagG.visible=false;
+G.add(bagG);
+
+// ========= LIGHTING =========
+scene.add(new THREE.AmbientLight(0x221a14,0.75));
+const key=new THREE.DirectionalLight(0xfff5e0,2.3);
+key.position.set(7,9,5); key.castShadow=true;
+key.shadow.mapSize.set(2048,2048);
+['left','right','top','bottom'].forEach(d=>{ key.shadow.camera[d]=(d==='left'||d==='right')?key.shadow.camera[d]*7:(key.shadow.camera[d]||0); });
+key.shadow.camera.left=-6; key.shadow.camera.right=6;
+key.shadow.camera.top=6;   key.shadow.camera.bottom=-6;
+scene.add(key);
+const fill=new THREE.DirectionalLight(0x6688aa,0.55);
+fill.position.set(-5,3,-4); scene.add(fill);
+const rim=new THREE.DirectionalLight(0xffffff,0.35);
+rim.position.set(0,-2,-7); scene.add(rim);
+const emberPt=new THREE.PointLight(0xff4400,0,4);
+emberPt.position.set(0,H*0.4,0);
+G.add(emberPt);
+
+// Ground
+const gnd=new THREE.Mesh(new THREE.PlaneGeometry(22,22),new THREE.MeshStandardMaterial({color:0x100f0e,roughness:1,metalness:0}));
+gnd.rotation.x=-Math.PI/2; gnd.position.y=-1.08; gnd.receiveShadow=true;
+scene.add(gnd);
+
+// ========= ORIGINAL POSITIONS =========
+const OG = {
+  grill:   grillG.position.clone(),
+  ash:     ashG.position.clone(),
+  thermo:  thermoG.position.clone(),
+  handleL: handleL.position.clone(),
+  handleR: handleR.position.clone(),
+  latch:   latchG.position.clone(),
+};
+
+// ========= MODE TARGETS =========
+const MODES = {
+  assembled: {
+    grill:   {x:0,  y:0,   z:0},
+    ash:     {x:0,  y:0.02,z:0},
+    thermo:  {x:W/2-0.005, y:H*0.5, z:0.28},
+    handleL: {x:-(W/2+0.09), y:H*0.55, z:0},
+    handleR: {x: (W/2+0.09), y:H*0.55, z:0},
+    latch:   {x:0,  y:0,   z:0},
+  },
+  exploded: {
+    grill:   {x:0,  y:2.2, z:0},
+    ash:     {x:0,  y:-1.6,z:0},
+    thermo:  {x:W/2+1.6, y:H*0.5, z:0.28},
+    handleL: {x:-(W/2+1.8), y:H*0.55, z:0},
+    handleR: {x: (W/2+1.8), y:H*0.55, z:0},
+    latch:   {x:0,  y:0.4, z:0},
+  },
+  packed: {
+    grill:   {x:0,  y:0.1, z:0},
+    ash:     {x:0,  y:0.02,z:0},
+    thermo:  {x:W/2-0.005, y:H*0.5, z:0.28},
+    handleL: {x:-(W/2-0.45), y:H*0.55, z:0},
+    handleR: {x: (W/2-0.45), y:H*0.55, z:0},
+    latch:   {x:0,  y:0,   z:0},
+  },
+  bag: {
+    grill:   {x:0,  y:0.1, z:0},
+    ash:     {x:0,  y:0.02,z:0},
+    thermo:  {x:W/2-0.005, y:H*0.5, z:0.28},
+    handleL: {x:-(W/2-0.45), y:H*0.55, z:0},
+    handleR: {x: (W/2-0.45), y:H*0.55, z:0},
+    latch:   {x:0,  y:0,   z:0},
+  },
+};
+
+// ========= STATE =========
+let mode='assembled', autoRot=false, embersOn=false;
+let ashPulled=false, shieldUp=false;
+let latchAnim=0; // 0=idle, 1=animating
+let targetMode=MODES.assembled;
+let camDist=9.5, rotY=0.35, rotX=-0.12, tRotY=0.35, tRotX=-0.12;
+let isDrag=false, prev={x:0,y:0};
+
+function setMode(m) {
+  mode=m;
+  targetMode=MODES[m];
+  bagG.visible=(m==='bag');
+  document.querySelectorAll('.btn').forEach(b=>b.classList.remove('on'));
+  document.getElementById('btn-'+m).classList.add('on');
+  // Legs fold in packed/bag
+  legs.forEach(lg=>{
+    lg.userData.foldTarget = (m==='packed'||m==='bag') ? 1 : 0;
+  });
+}
+window.setMode=setMode;
+
+window.toggleAsh=function(){
+  ashPulled=!ashPulled;
+  document.getElementById('btn-ash').classList.toggle('on',ashPulled);
+};
+window.toggleShield=function(){
+  shieldUp=!shieldUp;
+  shieldG.visible=shieldUp;
+  document.getElementById('btn-shield').classList.toggle('on',shieldUp);
+};
+window.toggleEmbers=function(){
+  embersOn=!embersOn;
+  embersG.visible=embersOn;
+  emberPt.intensity=embersOn?3.5:0;
+  document.getElementById('btn-embers').classList.toggle('on',embersOn);
+  document.getElementById('ember-glow').classList.toggle('on',embersOn);
+};
+window.triggerLatch=function(){
+  latchAnim=1;
+  const btn=document.getElementById('btn-latch');
+  btn.classList.add('on');
+  setTimeout(()=>btn.classList.remove('on'),1200);
+};
+window.toggleRotate=function(){
+  autoRot=!autoRot;
+  document.getElementById('btn-rotate').classList.toggle('on',autoRot);
+};
+
+// ---- DRAG ----
+canvas.addEventListener('mousedown',e=>{isDrag=true;prev={x:e.clientX,y:e.clientY};});
+window.addEventListener('mouseup',()=>isDrag=false);
+canvas.addEventListener('mousemove',e=>{
+  if(isDrag){
+    tRotY+=(e.clientX-prev.x)*0.007;
+    tRotX+=(e.clientY-prev.y)*0.004;
+    tRotX=Math.max(-0.65,Math.min(0.65,tRotX));
+    prev={x:e.clientX,y:e.clientY};
+  }
+  doHover(e);
+});
+canvas.addEventListener('wheel',e=>{ camDist+=e.deltaY*0.008; camDist=Math.max(4,Math.min(16,camDist)); });
+// Touch
+canvas.addEventListener('touchstart',e=>{isDrag=true;prev={x:e.touches[0].clientX,y:e.touches[0].clientY};});
+canvas.addEventListener('touchend',()=>isDrag=false);
+canvas.addEventListener('touchmove',e=>{
+  if(!isDrag)return;
+  tRotY+=(e.touches[0].clientX-prev.x)*0.007;
+  tRotX+=(e.touches[0].clientY-prev.y)*0.004;
+  prev={x:e.touches[0].clientX,y:e.touches[0].clientY};
+  e.preventDefault();
+},{passive:false});
+
+// ---- HOVER ----
+const ray=new THREE.Raycaster(), mp=new THREE.Vector2();
+const ttEl=document.getElementById('tooltip');
+const ttName=document.getElementById('tt-name');
+const ttDesc=document.getElementById('tt-desc');
+const ttPrice=document.getElementById('tt-price');
+function doHover(e){
+  mp.x=(e.clientX/innerWidth)*2-1;
+  mp.y=-(e.clientY/innerHeight)*2+1;
+  ray.setFromCamera(mp,camera);
+  const hits=ray.intersectObjects(scene.children,true);
+  const hit=hits.find(h=>h.object.userData.part);
+  if(hit){
+    const p=PARTS[hit.object.userData.part];
+    if(p){
+      ttName.textContent=p.name;
+      ttDesc.textContent=p.desc;
+      ttPrice.textContent=p.price;
+      ttEl.style.left=(e.clientX+18)+'px';
+      ttEl.style.top=(e.clientY-18)+'px';
+      ttEl.classList.add('show'); return;
+    }
+  }
+  ttEl.classList.remove('show');
+}
+
+// ---- RESIZE ----
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// ---- LERP ----
+function l3(obj,t,s=0.07){ obj.position.x+=(t.x-obj.position.x)*s; obj.position.y+=(t.y-obj.position.y)*s; obj.position.z+=(t.z-obj.position.z)*s; }
+
+// ---- ANIMATE ----
+const clk=new THREE.Clock(); let tick=0;
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=clk.getDelta(); tick+=dt;
+
+  if(autoRot) tRotY+=dt*0.38;
+  rotY+=(tRotY-rotY)*0.075;
+  rotX+=(tRotX-rotX)*0.075;
+  G.rotation.y=rotY;
+  G.rotation.x=rotX;
+
+  // Camera
+  const ang=Math.atan2(camera.position.x,camera.position.z);
+  camera.position.x=Math.sin(ang)*camDist*0.58;
+  camera.position.z=Math.cos(ang)*camDist*0.58;
+  camera.position.y=camDist*0.37;
+  camera.lookAt(0,0.25,0);
+
+  // Part lerps
+  l3(grillG,  targetMode.grill);
+  l3(ashG,    {x:targetMode.ash.x, y:targetMode.ash.y, z: ashPulled ? D*0.85 : targetMode.ash.z});
+  l3(thermoG, targetMode.thermo);
+  l3(handleL, targetMode.handleL);
+  l3(handleR, targetMode.handleR);
+  l3(latchG,  targetMode.latch);
+
+  // Handle fold in packed
+  const hFoldTarget=(mode==='packed'||mode==='bag') ? Math.PI/2 : 0;
+  handleL.rotation.y+=(hFoldTarget  -handleL.rotation.y)*0.07;
+  handleR.rotation.y+=(-hFoldTarget -handleR.rotation.y)*0.07;
+
+  // Legs fold
+  legs.forEach(lg=>{
+    const ft=lg.userData.foldTarget||0;
+    lg.rotation.x+=(ft*Math.PI/2-lg.rotation.x)*0.07;
+  });
+
+  // Latch animation — legs spring out briefly
+  if(latchAnim>0){
+    latchAnim+=dt;
+    const kick=Math.sin(latchAnim*Math.PI*2)*0.15;
+    latchG.position.z=D/2+0.03+Math.abs(Math.sin(latchAnim*8))*0.06;
+    legs.forEach((lg,i)=>{
+      lg.rotation.x=kick*((i<2)?1:-1);
+    });
+    if(latchAnim>0.9){ latchAnim=0; latchG.position.z=D/2+0.03; legs.forEach(lg=>lg.rotation.x=0); }
+  }
+
+  // Ember flicker
+  if(embersOn){
+    embersG.children.forEach((em,i)=>{
+      em.material.emissiveIntensity=1.4+Math.sin(tick*3.5+i*0.95)*1.3;
+    });
+    emberPt.intensity=3.5+Math.sin(tick*5)*0.9;
+  }
+
+  // Windshield gentle sway hint
+  if(shieldUp){
+    shieldG.children.forEach((p,i)=>{
+      p.rotation.x=Math.sin(tick*1.5+i)*0.03;
+    });
+  }
+
+  renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
